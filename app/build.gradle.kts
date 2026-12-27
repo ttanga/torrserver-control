@@ -25,6 +25,7 @@ android {
         create("release") {
             storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH")
                 ?: error("ANDROID_KEYSTORE_PATH is required for release signing"))
+            storeType = "PKCS12"
             storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
                 ?: error("ANDROID_KEYSTORE_PASSWORD is required for release signing")
             keyAlias = System.getenv("ANDROID_KEY_ALIAS")
