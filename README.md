@@ -44,7 +44,7 @@ Debug package: `com.ttanga.torrservercontrol.debug`.
 
 Workflow собирает APK из текущего `main`, задаёт указанную версию внутри APK, создаёт тег `v1.0.0` и GitHub Release с APK во вложении. Версию, тег которой уже существует, повторно опубликовать нельзя. Собранный APK также доступен как Actions artifact в течение 30 дней.
 
-Release APK пока подписывается временным debug keystore runner'а. Для постоянных обновлений поверх установленного release APK настройте постоянный приватный keystore через GitHub Secrets. Не коммитьте keystore или пароли.
+Release APK подписывается постоянным Android Keystore из GitHub Secrets: `ANDROID_KEYSTORE_BASE64`, `ANDROID_KEYSTORE_PASSWORD`, `ANDROID_KEY_ALIAS`, `ANDROID_KEY_PASSWORD`. Keystore создаётся один раз и должен быть надёжно сохранён в резервной копии. Не коммитьте keystore или пароли. Потеря ключа не позволит выпускать обновления, устанавливаемые поверх APK, подписанного этим ключом.
 
 ## Безопасность
 
