@@ -50,7 +50,7 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
                 var port by remember { mutableStateOf(prefs.getString("port", "8090") ?: "8090") }
-                var useSocks5 by remember { mutableStateOf(prefs.getBoolean("use_socks5", false)) }
+                var useSocks5 by remember { mutableStateOf(prefs.getBoolean("use_socks5", true)) }
                 var serverRunning by remember { mutableStateOf<Boolean?>(null) }
                 var autostartEnabled by remember { mutableStateOf(false) }
                 var report by remember { mutableStateOf("Подготавливаю управление TorrServer…") }
