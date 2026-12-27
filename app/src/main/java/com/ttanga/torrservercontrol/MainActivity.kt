@@ -38,6 +38,7 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
@@ -97,12 +98,20 @@ class MainActivity : ComponentActivity() {
                     return result
                 }
 
-                fun refreshStatus() {
-                    scope.launch { runCommand("status") }
-                }
-
                 LaunchedEffect(Unit) {
                     runCommand("status")
+                    while (true) {
+                        delay(5000)
+                        if (!busy) {
+                            val status = withContext(Dispatchers.IO) { rootCommand("status") }
+                            if (status.first == 0) {
+                                applyStatus(status.second) { running, autostart ->
+                                    serverRunning = running
+                                    autostartEnabled = autostart
+                                }
+                            }
+                        }
+                    }
                 }
 
                 Surface(modifier = Modifier.fillMaxSize()) {
