@@ -6,7 +6,6 @@ import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
 import androidx.compose.foundation.layout.Arrangement
-import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.Row
 import androidx.compose.foundation.layout.Spacer
@@ -16,11 +15,11 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.rememberScrollState
-import androidx.compose.foundation.verticalScroll
 import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
+import androidx.compose.material3.CircularProgressIndicator
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
@@ -51,65 +50,74 @@ class MainActivity : ComponentActivity() {
         setContent {
             MaterialTheme(colorScheme = lightColorScheme()) {
                 var port by remember { mutableStateOf(prefs.getString("port", "8090") ?: "8090") }
-                var useSocks5 by remember { mutableStateOf(prefs.getBoolean("use_socks5", true)) }
+                var useSocks5 by remember { mutableStateOf(prefs.getBoolean("use_socks5", false)) }
                 var serverRunning by remember { mutableStateOf<Boolean?>(null) }
                 var autostartEnabled by remember { mutableStateOf(false) }
-                var report by remember { mutableStateOf("Проверяю состояние TorrServer…") }
-                var busy by remember { mutableStateOf(false) }
+                var report by remember { mutableStateOf("Подготавливаю управление TorrServer…") }
+                var busy by remember { mutableStateOf(true) }
+                var scriptReady by remember { mutableStateOf(false) }
                 val scope = rememberCoroutineScope()
 
-                suspend fun runCommand(action: String, configure: Boolean = false): Pair<Int, String> {
-                    if (busy) return 1 to "Дождись завершения предыдущей операции."
-                    val parsedPort = port.toIntOrNull()
-                    if (configure && (parsedPort == null || parsedPort !in 1..65535)) {
-                        return 2 to "Ошибка: порт должен быть числом от 1 до 65535."
+                fun updateStatus(output: String) {
+                    output.lineSequence().forEach { line ->
+                        when (line.trim()) {
+                            "STATE: running" -> serverRunning = true
+                            "STATE: stopped" -> serverRunning = false
+                            "AUTOSTART: enabled" -> autostartEnabled = true
+                            "AUTOSTART: disabled" -> autostartEnabled = false
+                        }
                     }
-                    busy = true
-                    val result = withContext(Dispatchers.IO) {
+                }
+
+                suspend fun execute(command: String): Pair<Int, String> {
+                    return withContext(Dispatchers.IO) {
                         try {
-                            installControlScript()
-                            if (configure) {
-                                val config = rootCommand("configure $parsedPort ${if (useSocks5) 1 else 0}")
-                                if (config.first != 0) return@withContext config
-                            }
-                            rootCommand(action)
+                            rootCommand(command)
                         } catch (e: Exception) {
-                            -1 to "Ошибка: ${e.message}"
+                            -1 to "Ошибка выполнения root-команды: ${e.message}"
                         }
                     }
-                    busy = false
+                }
+
+                suspend fun runCommand(command: String, progress: String): Pair<Int, String> {
+                    if (busy || !scriptReady) return 1 to "Управление ещё подготавливается."
+                    busy = true
+                    report = progress
+                    val result = execute(command)
+                    updateStatus(result.second)
                     report = result.second
+                    busy = false
                     if (result.first == 0) {
-                        prefs.edit().putString("port", port).putBoolean("use_socks5", useSocks5).apply()
-                        if (action != "status") {
-                            val status = withContext(Dispatchers.IO) { rootCommand("status") }
-                            if (status.first == 0) applyStatus(status.second) { running, autostart ->
-                                serverRunning = running
-                                autostartEnabled = autostart
-                            }
-                            report = result.second
-                        } else {
-                            applyStatus(result.second) { running, autostart ->
-                                serverRunning = running
-                                autostartEnabled = autostart
-                            }
-                        }
+                        prefs.edit()
+                            .putString("port", port)
+                            .putBoolean("use_socks5", useSocks5)
+                            .apply()
                     }
                     return result
                 }
 
                 LaunchedEffect(Unit) {
-                    runCommand("status")
+                    try {
+                        withContext(Dispatchers.IO) { installControlScript() }
+                        scriptReady = true
+                        val initial = execute("status")
+                        if (initial.first == 0) {
+                            updateStatus(initial.second)
+                            report = "Состояние обновлено."
+                        } else {
+                            report = initial.second
+                        }
+                    } catch (e: Exception) {
+                        report = "Не удалось подготовить управление: ${e.message}"
+                    } finally {
+                        busy = false
+                    }
+
                     while (true) {
                         delay(5000)
-                        if (!busy) {
-                            val status = withContext(Dispatchers.IO) { rootCommand("status") }
-                            if (status.first == 0) {
-                                applyStatus(status.second) { running, autostart ->
-                                    serverRunning = running
-                                    autostartEnabled = autostart
-                                }
-                            }
+                        if (scriptReady && !busy) {
+                            val status = execute("status")
+                            if (status.first == 0) updateStatus(status.second)
                         }
                     }
                 }
@@ -146,27 +154,40 @@ class MainActivity : ComponentActivity() {
                                     )
                                     Text(report, style = MaterialTheme.typography.bodySmall)
                                 }
+                                if (busy) {
+                                    CircularProgressIndicator(modifier = Modifier.size(22.dp), strokeWidth = 2.dp)
+                                }
                             }
                         }
 
-                        Row(
+                        Button(
+                            enabled = !busy && scriptReady && serverRunning != null &&
+                                (port.toIntOrNull() in 1..65535),
                             modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            onClick = {
+                                val selectedPort = port.toIntOrNull() ?: return@Button
+                                val socks = if (useSocks5) 1 else 0
+                                val command = "toggle $selectedPort $socks"
+                                val progress = if (serverRunning == true) {
+                                    "Останавливаю TorrServer…"
+                                } else {
+                                    "Запускаю TorrServer…"
+                                }
+                                scope.launch { runCommand(command, progress) }
+                            }
                         ) {
-                            Button(
-                                enabled = !busy && (port.toIntOrNull() in 1..65535),
-                                modifier = Modifier.weight(1f),
-                                onClick = { scope.launch { runCommand("start", configure = true) } }
-                            ) { Text("Запустить") }
-                            Button(
-                                enabled = !busy,
-                                modifier = Modifier.weight(1f),
-                                onClick = { scope.launch { runCommand("stop") } }
-                            ) { Text("Остановить") }
+                            Text(
+                                when {
+                                    busy -> "Выполняется…"
+                                    serverRunning == true -> "Остановить TorrServer"
+                                    serverRunning == false -> "Запустить TorrServer"
+                                    else -> "Определяю состояние…"
+                                }
+                            )
                         }
 
                         Button(
-                            enabled = !busy && (port.toIntOrNull() in 1..65535),
+                            enabled = !busy && scriptReady && (port.toIntOrNull() in 1..65535),
                             modifier = Modifier.fillMaxWidth(),
                             onClick = {
                                 val selectedPort = port.toIntOrNull() ?: return@Button
@@ -202,7 +223,11 @@ class MainActivity : ComponentActivity() {
                                         Text("Использовать SOCKS5")
                                         Text("Xray · 127.0.0.1:10808 · tracker", style = MaterialTheme.typography.bodySmall)
                                     }
-                                    Switch(checked = useSocks5, onCheckedChange = { useSocks5 = it })
+                                    Switch(
+                                        checked = useSocks5,
+                                        enabled = !busy,
+                                        onCheckedChange = { useSocks5 = it }
+                                    )
                                 }
                             }
                         }
@@ -218,18 +243,15 @@ class MainActivity : ComponentActivity() {
                                     Text("Запускать после загрузки Android")
                                     Text("Через Magisk service.d", style = MaterialTheme.typography.bodySmall)
                                 }
-                                Checkbox(
+                                Switch(
                                     checked = autostartEnabled,
-                                    enabled = !busy,
+                                    enabled = !busy && scriptReady,
                                     onCheckedChange = { checked ->
                                         scope.launch {
-                                            val previous = autostartEnabled
-                                            val result = runCommand(if (checked) "install-autostart" else "disable-autostart")
-                                            if (result.first == 0) {
-                                                autostartEnabled = checked
-                                            } else {
-                                                autostartEnabled = previous
-                                            }
+                                            runCommand(
+                                                if (checked) "install-autostart" else "disable-autostart",
+                                                if (checked) "Включаю автозапуск…" else "Отключаю автозапуск…"
+                                            )
                                         }
                                     }
                                 )
@@ -241,25 +263,16 @@ class MainActivity : ComponentActivity() {
         }
     }
 
-    private fun applyStatus(
-        output: String,
-        update: (running: Boolean, autostart: Boolean) -> Unit
-    ) {
-        val running = output.lineSequence().any { it.trim() == "STATE: running" }
-        val autostart = output.lineSequence().any { it.trim() == "AUTOSTART: enabled" }
-        update(running, autostart)
-    }
-
     private fun installControlScript() {
         val input = assets.open("torrserver-control.sh")
         val process = ProcessBuilder(
             "su", "-c",
             "mkdir -p /data/adb/torrserver-control && cat > $CONTROL_PATH && chmod 700 $CONTROL_PATH"
-        ).start()
+        ).redirectErrorStream(true).start()
         input.use { source -> process.outputStream.use { target -> source.copyTo(target) } }
-        val error = process.errorStream.bufferedReader().use { it.readText() }
+        val output = process.inputStream.bufferedReader().use { it.readText() }
         val exit = process.waitFor()
-        if (exit != 0) throw IllegalStateException("Не удалось установить root-скрипт (код $exit): $error")
+        if (exit != 0) throw IllegalStateException("Не удалось установить root-скрипт (код $exit): $output")
     }
 
     private fun rootCommand(command: String): Pair<Int, String> {
