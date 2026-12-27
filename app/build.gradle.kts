@@ -10,8 +10,16 @@ android {
         applicationId = "com.ttanga.torrservercontrol"
         minSdk = 26
         targetSdk = 35
-        versionCode = 2
-        versionName = "0.2.0"
+        val releaseVersion = providers.gradleProperty("appVersion").orElse("0.2.0").get()
+        val versionParts = releaseVersion.split(".").map { it.toInt() }
+        require(versionParts.size == 3 && versionParts.all { it >= 0 }) {
+            "appVersion must use MAJOR.MINOR.PATCH, for example 1.0.0"
+        }
+        require(versionParts[1] <= 999 && versionParts[2] <= 999) {
+            "MINOR and PATCH components must not exceed 999"
+        }
+        versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2] + 1
+        versionName = releaseVersion
     }
     buildTypes {
         debug {
