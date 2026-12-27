@@ -21,17 +21,23 @@ android {
         versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2] + 1
         versionName = releaseVersion
     }
+    val releaseSigningValues = listOf(
+        System.getenv("ANDROID_KEYSTORE_PATH"),
+        System.getenv("ANDROID_KEYSTORE_PASSWORD"),
+        System.getenv("ANDROID_KEY_ALIAS"),
+        System.getenv("ANDROID_KEY_PASSWORD")
+    )
+    val releaseSigningAvailable = releaseSigningValues.all { !it.isNullOrBlank() }
+
     signingConfigs {
-        create("release") {
-            storeFile = file(System.getenv("ANDROID_KEYSTORE_PATH")
-                ?: error("ANDROID_KEYSTORE_PATH is required for release signing"))
-            storeType = "PKCS12"
-            storePassword = System.getenv("ANDROID_KEYSTORE_PASSWORD")
-                ?: error("ANDROID_KEYSTORE_PASSWORD is required for release signing")
-            keyAlias = System.getenv("ANDROID_KEY_ALIAS")
-                ?: error("ANDROID_KEY_ALIAS is required for release signing")
-            keyPassword = System.getenv("ANDROID_KEY_PASSWORD")
-                ?: error("ANDROID_KEY_PASSWORD is required for release signing")
+        if (releaseSigningAvailable) {
+            create("release") {
+                storeFile = file(releaseSigningValues[0]!!)
+                storeType = "PKCS12"
+                storePassword = releaseSigningValues[1]!!
+                keyAlias = releaseSigningValues[2]!!
+                keyPassword = releaseSigningValues[3]!!
+            }
         }
     }
     buildTypes {
@@ -40,7 +46,9 @@ android {
             versionNameSuffix = "-debug"
         }
         release {
-            signingConfig = signingConfigs.getByName("release")
+            if (releaseSigningAvailable) {
+                signingConfig = signingConfigs.getByName("release")
+            }
             isMinifyEnabled = false
         }
     }
@@ -62,4 +70,16 @@ dependencies {
     implementation("androidx.lifecycle:lifecycle-runtime-ktx:2.8.7")
     implementation("org.jetbrains.kotlinx:kotlinx-coroutines-android:1.9.0")
     debugImplementation("androidx.compose.ui:ui-tooling")
+}
+
+gradle.taskGraph.whenReady {
+    val releaseTasksRequested = allTasks.any {
+        it.name == "assembleRelease" || it.name == "bundleRelease"
+    }
+    if (releaseTasksRequested && !releaseSigningAvailable) {
+        throw GradleException(
+            "Release signing requires ANDROID_KEYSTORE_PATH, " +
+                "ANDROID_KEYSTORE_PASSWORD, ANDROID_KEY_ALIAS and ANDROID_KEY_PASSWORD"
+        )
+    }
 }
