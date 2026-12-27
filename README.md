@@ -37,6 +37,7 @@ The debug application ID is `com.ttanga.torrservercontrol.debug`.
 
 ## GitHub Actions
 
+- Every push to `main` builds a release APK and stores it as a 30-day workflow artifact.
 - Run manually from **Actions → Android APK → Run workflow** to build an APK artifact.
 - Push a version tag such as `v0.1.0` to build the APK and publish a GitHub Release:
 
