@@ -1,56 +1,46 @@
 # TorrServer Control
 
-A small Android app for managing TorrServer locally on a rooted Pixel device.
+Android-приложение для локального управления TorrServer на rooted Pixel 6a через Magisk `su`.
 
-## Current status
+## Возможности
 
-The repository contains the initial Android project and a diagnostic screen that checks whether Magisk `su` is available and whether a process named `TorrServer` is running.
+- Статус root и процесса конкретного бинарника `/data/adb/torrserver/TorrServer`.
+- Запуск, штатная остановка (SIGTERM с SIGKILL только после 10-секундного тайм-аута), перезапуск.
+- Настраиваемый порт (по умолчанию `8090`).
+- Переключатель SOCKS5: включён — передаются `--proxyurl socks5://127.0.0.1:10808 --proxymode tracker`; выключен — параметры прокси не передаются.
+- Установка/отключение отдельного Magisk `service.d` hook для автозапуска.
+- Бинарник TorrServer и каталог данных не изменяются.
 
-Start/stop/restart and Magisk boot integration are intentionally not implemented yet. We will add them after confirming the exact command line and process behavior on the target Pixel. The existing TorrServer binary and data directory must remain untouched during this stage.
+## Конфигурация Pixel
 
-## Requirements
+- Бинарник: `/data/adb/torrserver/TorrServer`
+- Данные: `/data/adb/torrserver/data`
+- Bind IP: `192.168.1.50`
+- Порт по умолчанию: `8090`
+- SOCKS5: `127.0.0.1:10808`, режим `tracker`
 
-- JDK 17
-- Android SDK with Android 35 platform and Build Tools 36.0.0 (or compatible newer versions)
-- Android Platform Tools / ADB
-- Gradle 8.9
+При включённом автозапуске hook ждёт фиксированный IP на `wlan0`. Если SOCKS5 включён, дополнительно ожидает LISTEN на порту 10808, затем запускает TorrServer.
 
-Android Studio is not required.
+## Сборка на macOS
 
-## Local development on macOS
-
-From the repository root, generate the Gradle Wrapper once:
-
-```bash
-gradle wrapper --gradle-version 8.9
-```
-
-Commit the generated `gradlew`, `gradlew.bat`, and `gradle/wrapper/` files. Then build and install the debug APK:
+Требуется JDK 17, Android SDK (platform 35), ADB и Gradle Wrapper 8.9. Android Studio не требуется.
 
 ```bash
 ./gradlew assembleDebug
-adb devices -l
 adb install -r app/build/outputs/apk/debug/app-debug.apk
 ```
 
-The debug application ID is `com.ttanga.torrservercontrol.debug`.
+Debug package: `com.ttanga.torrservercontrol.debug`.
 
 ## GitHub Actions
 
-- Every push to `main` builds a release APK and stores it as a 30-day workflow artifact.
-- Run manually from **Actions → Android APK → Run workflow** to build an APK artifact.
-- Push a version tag such as `v0.1.0` to build the APK and publish a GitHub Release:
+Push в `main` собирает release APK как artifact (30 дней). Tag `v*` публикует GitHub Release.
 
-```bash
-git tag v0.1.0
-git push origin v0.1.0
-```
+Release APK пока подписывается временным debug keystore runner'а. Для постоянных обновлений поверх установленного release APK настройте постоянный приватный keystore через GitHub Secrets. Не коммитьте keystore или пароли.
 
-The release APK is currently signed with the CI debug signing key so it can be installed for initial testing. This is temporary: the CI debug key is not persistent across runners, so APKs from separate workflow runs may not be installable as in-place updates. Before using GitHub Releases for routine upgrades, configure a persistent private release keystore via GitHub Actions secrets. Never commit a keystore or its passwords.
+## Безопасность
 
-## Planned first milestone
-
-1. Confirm root access from the app.
-2. Implement safe process detection and status reporting.
-3. Add start/stop/restart through one root-owned control script.
-4. Install and verify Magisk `service.d` boot integration.
+- Управляются только процессы, у которых первый аргумент cmdline точно равен `/data/adb/torrserver/TorrServer`.
+- Остановка сначала SIGTERM; SIGKILL только после тайм-аута.
+- Скрипт и конфиг хранятся отдельно в `/data/adb/torrserver-control`.
+- Используется уникальный hook `torrserver-control-service.sh`; существующие сторонние скрипты не меняются.
