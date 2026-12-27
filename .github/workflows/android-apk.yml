@@ -1,22 +1,50 @@
-name: Android APK
+name: Publish Android APK
 
 on:
-  push:
-    branches:
-      - main
-    tags:
-      - "v*"
   workflow_dispatch:
+    inputs:
+      version:
+        description: "Release version (MAJOR.MINOR.PATCH), for example 1.0.0"
+        required: true
+        type: string
 
 permissions:
   contents: write
 
 jobs:
-  build:
+  build-and-release:
     runs-on: ubuntu-latest
     steps:
+      - name: Validate version and check tag
+        id: version
+        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: |
+          if [[ ! "$RELEASE_VERSION" =~ ^(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)\.(0|[1-9][0-9]*)$ ]]; then
+            echo "Version must be MAJOR.MINOR.PATCH, for example 1.0.0"
+            exit 1
+          fi
+          major=${BASH_REMATCH[1]}
+          minor=${BASH_REMATCH[2]}
+          patch=${BASH_REMATCH[3]}
+          if (( major > 2099 || minor > 999 || patch > 999 )); then
+            echo "Version component is too large"
+            exit 1
+          fi
+          tag="v$RELEASE_VERSION"
+          if git ls-remote --exit-code --tags "https://github.com/${GITHUB_REPOSITORY}.git" "refs/tags/$tag" >/dev/null 2>&1; then
+            echo "Release tag $tag already exists"
+            exit 1
+          fi
+          version_code=$((major * 1000000 + minor * 1000 + patch + 1))
+          echo "tag=$tag" >> "$GITHUB_OUTPUT"
+          echo "version_code=$version_code" >> "$GITHUB_OUTPUT"
+
       - name: Checkout
         uses: actions/checkout@v4
+        with:
+          ref: main
 
       - name: Set up JDK 17
         uses: actions/setup-java@v4
@@ -29,26 +57,31 @@ jobs:
         with:
           gradle-version: "8.9"
 
-      - name: Build signed release APK
-        run: gradle --no-daemon assembleRelease
+      - name: Build release APK
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
+        run: gradle --no-daemon -PappVersion="$RELEASE_VERSION" assembleRelease
 
       - name: Prepare APK
-        shell: bash
+        env:
+          RELEASE_VERSION: ${{ inputs.version }}
         run: |
           mkdir -p dist
-          cp app/build/outputs/apk/release/app-release.apk "dist/TorrServerControl-${GITHUB_REF_NAME}.apk"
+          cp app/build/outputs/apk/release/app-release.apk "dist/TorrServerControl-v${RELEASE_VERSION}.apk"
 
       - name: Upload workflow artifact
         uses: actions/upload-artifact@v4
         with:
-          name: TorrServerControl-${{ github.ref_name }}
+          name: TorrServerControl-v${{ inputs.version }}
           path: dist/*.apk
           if-no-files-found: error
           retention-days: 30
 
       - name: Publish GitHub Release
-        if: startsWith(github.ref, 'refs/tags/v')
         uses: softprops/action-gh-release@v2
         with:
+          tag_name: ${{ steps.version.outputs.tag }}
+          target_commitish: main
+          name: TorrServer Control v${{ inputs.version }}
           generate_release_notes: true
           files: dist/*.apk
