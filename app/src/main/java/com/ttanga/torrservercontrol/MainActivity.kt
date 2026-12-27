@@ -1,5 +1,7 @@
 package com.ttanga.torrservercontrol
 
+import android.content.Intent
+import android.net.Uri
 import android.os.Bundle
 import androidx.activity.ComponentActivity
 import androidx.activity.compose.setContent
@@ -108,6 +110,20 @@ class MainActivity : ComponentActivity() {
                             }
                         }
                         Text("Управление", style = MaterialTheme.typography.titleMedium)
+                        Button(
+                            enabled = !busy && (port.toIntOrNull() in 1..65535),
+                            onClick = {
+                                val selectedPort = port.toIntOrNull() ?: return@Button
+                                val url = "http://127.0.0.1:$selectedPort/"
+                                try {
+                                    startActivity(Intent(Intent.ACTION_VIEW, Uri.parse(url)))
+                                    report = "Открываю админку: $url"
+                                } catch (e: Exception) {
+                                    report = "Не удалось открыть браузер: ${e.message}"
+                                }
+                            },
+                            modifier = Modifier.fillMaxWidth()
+                        ) { Text("Открыть админку") }
                         Row(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
                             Button(enabled = !busy, onClick = { scope.launch { execute("start") } }) { Text("Запустить") }
                             Button(enabled = !busy, onClick = { scope.launch { execute("stop", configure = false) } }) { Text("Остановить") }
