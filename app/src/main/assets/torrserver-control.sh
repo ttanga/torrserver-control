@@ -2,7 +2,7 @@
 # TorrServer Control - root-side process manager for Pixel 6a.
 BIN="/data/adb/torrserver/TorrServer"
 DATA_DIR="/data/adb/torrserver/data"
-BIND_IP="192.168.1.50"
+BIND_IP="0.0.0.0"
 PROXY_URL="socks5://127.0.0.1:10808"
 PROXY_MODE="tracker"
 BASE="/data/adb/torrserver-control"
