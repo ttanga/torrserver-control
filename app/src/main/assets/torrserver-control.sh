@@ -97,29 +97,9 @@ install_autostart() {
   mkdir -p /data/adb/service.d "$BASE" || return 1
   cat > "$SERVICE.tmp" <<'BOOT'
 #!/system/bin/sh
-(
 CONTROL="/data/adb/torrserver-control/control.sh"
-CONFIG="/data/adb/torrserver-control/config"
 LOG="/data/adb/torrserver-control/boot.log"
-BIND_IP="192.168.1.50"
-i=0
-while [ "$i" -lt 120 ]; do
-  if /system/bin/ip addr show wlan0 2>/dev/null | /system/bin/grep -q "inet $BIND_IP/"; then
-    use_proxy=0
-    [ -f "$CONFIG" ] && . "$CONFIG"
-    if [ "$USE_SOCKS5" = "1" ]; then
-      proxy_ready=0
-      /system/bin/awk '$2 ~ /:2A38$/ && $4 == "0A" { found=1 } END { exit !found }' /proc/net/tcp 2>/dev/null && proxy_ready=1
-      [ "$proxy_ready" = "1" ] || { sleep 2; i=$((i + 1)); continue; }
-    fi
-    "$CONTROL" start >> "$LOG" 2>&1
-    exit
-  fi
-  sleep 2
-  i=$((i + 1))
-done
-echo "Timed out waiting for $BIND_IP (and SOCKS5 listener if enabled)" >> "$LOG"
-) &
+"$CONTROL" start >> "$LOG" 2>&1
 BOOT
   chmod 700 "$SERVICE.tmp" || return 1
   mv "$SERVICE.tmp" "$SERVICE" || return 1
