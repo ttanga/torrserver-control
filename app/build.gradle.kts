@@ -3,6 +3,15 @@ plugins {
     id("org.jetbrains.kotlin.android")
     id("org.jetbrains.kotlin.plugin.compose")
 }
+
+val releaseSigningValues = listOf(
+    System.getenv("ANDROID_KEYSTORE_PATH"),
+    System.getenv("ANDROID_KEYSTORE_PASSWORD"),
+    System.getenv("ANDROID_KEY_ALIAS"),
+    System.getenv("ANDROID_KEY_PASSWORD")
+)
+val releaseSigningAvailable = releaseSigningValues.all { !it.isNullOrBlank() }
+
 android {
     namespace = "com.ttanga.torrservercontrol"
     compileSdk = 35
@@ -21,14 +30,6 @@ android {
         versionCode = versionParts[0] * 1_000_000 + versionParts[1] * 1_000 + versionParts[2] + 1
         versionName = releaseVersion
     }
-    val releaseSigningValues = listOf(
-        System.getenv("ANDROID_KEYSTORE_PATH"),
-        System.getenv("ANDROID_KEYSTORE_PASSWORD"),
-        System.getenv("ANDROID_KEY_ALIAS"),
-        System.getenv("ANDROID_KEY_PASSWORD")
-    )
-    val releaseSigningAvailable = releaseSigningValues.all { !it.isNullOrBlank() }
-
     signingConfigs {
         if (releaseSigningAvailable) {
             create("release") {
