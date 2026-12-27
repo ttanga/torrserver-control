@@ -32,9 +32,16 @@ adb install -r app/build/outputs/apk/debug/app-debug.apk
 
 Debug package: `com.ttanga.torrservercontrol.debug`.
 
-## GitHub Actions
+## Публикация APK
 
-Push в `main` собирает release APK как artifact (30 дней). Tag `v*` публикует GitHub Release.
+Обычный push в `main` не запускает сборку и не публикует релиз.
+
+Для публикации:
+1. Откройте **Actions → Publish Android APK → Run workflow**.
+2. Укажите версию в формате `MAJOR.MINOR.PATCH`, например `1.0.0`.
+3. Запустите workflow.
+
+Workflow собирает APK из текущего `main`, задаёт указанную версию внутри APK, создаёт тег `v1.0.0` и GitHub Release с APK во вложении. Версию, тег которой уже существует, повторно опубликовать нельзя. Собранный APK также доступен как Actions artifact в течение 30 дней.
 
 Release APK пока подписывается временным debug keystore runner'а. Для постоянных обновлений поверх установленного release APK настройте постоянный приватный keystore через GitHub Secrets. Не коммитьте keystore или пароли.
 
