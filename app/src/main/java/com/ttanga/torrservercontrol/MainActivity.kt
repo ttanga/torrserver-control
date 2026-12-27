@@ -15,10 +15,10 @@ import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material3.Button
 import androidx.compose.material3.Card
-import androidx.compose.material3.Checkbox
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.OutlinedTextField
 import androidx.compose.material3.Surface
+import androidx.compose.material3.Switch
 import androidx.compose.material3.Text
 import androidx.compose.material3.lightColorScheme
 import androidx.compose.runtime.getValue
@@ -98,11 +98,11 @@ class MainActivity : ComponentActivity() {
                                     modifier = Modifier.fillMaxWidth()
                                 )
                                 Row(verticalAlignment = Alignment.CenterVertically) {
-                                    Checkbox(checked = useSocks5, onCheckedChange = { useSocks5 = it })
-                                    Column {
+                                    Column(modifier = Modifier.weight(1f)) {
                                         Text("Использовать SOCKS5")
                                         Text("Xray · 127.0.0.1:10808 · tracker", style = MaterialTheme.typography.bodySmall)
                                     }
+                                    Switch(checked = useSocks5, onCheckedChange = { useSocks5 = it })
                                 }
                                 Text("Адрес сервера: 192.168.1.50 (фиксированный)", style = MaterialTheme.typography.bodySmall)
                             }
@@ -125,7 +125,7 @@ class MainActivity : ComponentActivity() {
                             Text(report, modifier = Modifier.padding(16.dp), style = MaterialTheme.typography.bodyMedium)
                         }
                         Text(
-                            "При выключенной галочке SOCKS5 параметры proxyurl и proxymode не передаются. Настройки сохраняются при выполнении команды.",
+                            "При выключенном переключателе параметры proxyurl и proxymode не передаются. Настройки сохраняются при выполнении команды.",
                             style = MaterialTheme.typography.bodySmall
                         )
                     }
